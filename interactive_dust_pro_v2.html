@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PRO | 대기질 환경 분석 시스템</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        body { font-family: 'Inter', 'Malgun Gothic', sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .wrapper { max-width: 1200px; margin: 0 auto; }
+        
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; background: var(--card); padding: 20px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .logo { font-size: 1.5rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+        
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .card { background: var(--card); padding: 24px; border-radius: 16px; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1); transition: transform 0.2s; }
+        .card:hover { transform: translateY(-4px); }
+        
+        /* 통계 섹션 */
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .stat-box { background: #f1f5f9; padding: 10px; border-radius: 8px; text-align: center; }
+        .stat-label { font-size: 0.75rem; color: #64748b; }
+        .stat-value { font-weight: 600; font-size: 1.1rem; }
+
+        /* 수치 표시 */
+        .main-display { text-align: center; margin: 20px 0; }
+        .current-val { font-size: 4rem; font-weight: 800; line-height: 1; }
+        .unit { font-size: 1rem; color: #64748b; }
+        
+        /* 상태 배지 */
+        .badge { display: inline-block; padding: 6px 16px; border-radius: 999px; font-weight: 600; font-size: 0.875rem; color: white; margin-top: 10px; }
+        
+        /* 테이블 */
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { text-align: left; font-size: 0.8rem; color: #64748b; text-transform: uppercase; padding-bottom: 10px; }
+        td { padding: 12px 0; border-top: 1px solid #f1f5f9; font-size: 0.9rem; }
+        
+        .full-width { grid-column: span 3; }
+        .chart-container { position: relative; height: 350px; width: 100%; }
+        
+        select { padding: 10px 16px; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 1rem; outline: none; }
+        button { padding: 10px 24px; border-radius: 8px; background: var(--primary); color: white; border: none; font-weight: 600; cursor: pointer; }
+        
+        /* 로딩 애니메이션 */
+        #loader { display: none; margin-left: 10px; }
+        .spinner { width: 20px; height: 20px; border: 3px solid #f3f3f3; border-top: 3px solid var(--primary); border-radius: 50%; display: inline-block; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <header>
+        <div class="logo"><span>🌍</span> AIR ANALYTICS PRO</div>
+        <div class="controls">
+            <select id="citySelect">
+                <option value="seoul">서울특별시</option><option value="gyeonggi">경기도</option>
+                <option value="incheon">인천광역시</option><option value="busan">부산광역시</option>
+                <option value="daegu">대구광역시</option><option value="daejeon">대전광역시</option>
+                <option value="gwangju">광주광역시</option><option value="ulsan">울산광역시</option>
+                <option value="sejong">세종특별자치시</option><option value="gangwon">강원도</option>
+                <option value="chungbuk">충청북도</option><option value="chungnam">충청남도</option>
+                <option value="jeonbuk">전라북도</option><option value="jeonnam">전라남도</option>
+                <option value="gyeongbuk">경상북도</option><option value="gyeongnam">경상남도</option>
+                <option value="jeju">제주특별자치도</option>
+            </select>
+            <button onclick="runAnalysis()">분석 실행</button>
+            <div id="loader" class="spinner"></div>
+        </div>
+    </header>
+
+    <div class="grid">
+        <!-- 1. 실시간 요약 -->
+        <div class="card">
+            <h2 style="margin:0; font-size:1.1rem;">실시간 대기질 지수</h2>
+            <div class="main-display">
+                <div id="curVal" class="current-val">--</div>
+                <div class="unit">PM10 (µg/m³)</div>
+                <div id="statusBadge" class="badge" style="background: #ccc;">대기 중</div>
+            </div>
+            <div class="stat-grid">
+                <div class="stat-box"><div class="stat-label">평균</div><div id="statAvg" class="stat-value">--</div></div>
+                <div class="stat-box"><div class="stat-label">최고</div><div id="statMax" class="stat-value">--</div></div>
+                <div class="stat-box"><div class="stat-label">최저</div><div id="statMin" class="stat-value">--</div></div>
+            </div>
+        </div>
+
+        <!-- 2. 전국 비교 분석 -->
+        <div class="card">
+            <h2 style="margin:0; font-size:1.1rem;">전국 벤치마킹</h2>
+            <p id="diffText" style="font-size:0.85rem; color:#64748b; margin-top:5px;">전국 평균 데이터와 비교합니다.</p>
+            <table>
+                <thead><tr><th>Region</th><th>Value</th><th>Status</th></tr></thead>
+                <tbody id="compareTable">
+                    <!-- JS 데이터 삽입 -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3. 행동 권고 지침 -->
+        <div class="card">
+            <h2 style="margin:0; font-size:1.1rem;">전문가 행동 권고</h2>
+            <div id="adviceIcon" style="font-size:3rem; margin:15px 0;">⏳</div>
+            <p id="adviceDetail" style="font-size:0.95rem; line-height:1.6; color:#475569;">지역을 선택하고 분석 버튼을 클릭하면 정밀 분석 결과가 표시됩니다.</p>
+            <div id="healthLevel" style="margin-top:10px; font-weight:700;"></div>
+        </div>
+
+        <!-- 4. 시계열 트렌드 분석 -->
+        <div class="card full-width">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2 style="margin:0; font-size:1.1rem;">최근 100시간 농도 변화 추이</h2>
+                <div style="font-size:0.8rem; color:#64748b;">단위: µg/m³</div>
+            </div>
+            <div class="chart-container">
+                <canvas id="mainChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let mainChart = null;
+    const serviceKey = 'ac1abaec3b768e01df08c0a39ffa4ee67f2452f5d0c476b20bc9c20c420c3212';
+
+    async function runAnalysis() {
+        document.getElementById('loader').style.display = 'inline-block';
+        const cityKey = document.getElementById('citySelect').value;
+        const cityName = document.getElementById('citySelect').options[document.getElementById('citySelect').selectedIndex].text;
+        
+        try {
+            const res = await fetch(`https://apis.data.go.kr/B552584/ArpltnStatsSvc/getCtprvnMesureLIst?serviceKey=${serviceKey}&returnType=json&itemCode=PM10&dataGubun=HOUR&searchCondition=MONTH&numOfRows=100`);
+            const data = await res.json();
+            const items = data.response.body.items;
+
+            renderDashboard(cityName, cityKey, items);
+        } catch (err) {
+            alert("API 호출 중 오류가 발생했습니다.");
+        } finally {
+            document.getElementById('loader').style.display = 'none';
+        }
+    }
+
+    function getInfo(val) {
+        if (val <= 30) return { l: "좋음", c: "#10b981", i: "✅", a: "공기질이 매우 깨끗합니다. 모든 야외 활동이 가능하며 환기를 적극 권장합니다." };
+        if (val <= 80) return { l: "보통", c: "#3b82f6", i: "☁️", a: "일반적인 수준입니다. 장시간 실외 활동 시 예민한 분들은 주의가 필요할 수 있습니다." };
+        if (val <= 150) return { l: "나쁨", c: "#f59e0b", i: "😷", a: "대기질이 나쁩니다. 무리한 실외 활동을 피하고, 외출 시 마스크를 반드시 착용하십시오." };
+        return { l: "매우 나쁨", c: "#ef4444", i: "🚨", a: "위험 수준입니다. 가급적 실내에 머무시고, 실외 작업이나 활동을 즉시 중단하십시오." };
+    }
+
+    function renderDashboard(name, key, items) {
+        const latest = items[0];
+        const val = parseInt(latest[key]);
+        const info = getInfo(val);
+
+        // 1. 메인 수치 업데이트
+        document.getElementById('curVal').innerText = val;
+        document.getElementById('curVal').style.color = info.c;
+        document.getElementById('statusBadge').innerText = info.l;
+        document.getElementById('statusBadge').style.background = info.c;
+
+        // 2. 통계 계산 (24시간 기준)
+        const last24h = items.slice(0, 24).map(i => parseInt(i[key])).filter(v => !isNaN(v));
+        const avg = (last24h.reduce((a,b) => a+b, 0) / last24h.length).toFixed(1);
+        const max = Math.max(...last24h);
+        const min = Math.min(...last24h);
+        document.getElementById('statAvg').innerText = avg;
+        document.getElementById('statMax').innerText = max;
+        document.getElementById('statMin').innerText = min;
+
+        // 3. 전국 평균 비교
+        const regions = ['seoul', 'busan', 'gyeonggi', 'incheon', 'daegu', 'jeju'];
+        const natAvg = (regions.reduce((a,k) => a + parseInt(latest[k]), 0) / regions.length).toFixed(1);
+        const diff = (val - natAvg).toFixed(1);
+        document.getElementById('diffText').innerText = `전국 주요 도시 평균(${natAvg}) 대비 ${diff > 0 ? '▲'+diff : '▼'+Math.abs(diff)}`;
+
+        const tbody = document.getElementById('compareTable');
+        tbody.innerHTML = regions.map(rk => {
+            const rVal = parseInt(latest[rk]);
+            const rInfo = getInfo(rVal);
+            return `<tr><td>${rk.toUpperCase()}</td><td>${rVal}</td><td style="color:${rInfo.c}; font-weight:600;">${rInfo.l}</td></tr>`;
+        }).join('');
+
+        // 4. 권고 지침
+        document.getElementById('adviceIcon').innerText = info.i;
+        document.getElementById('adviceDetail').innerText = info.a;
+        document.getElementById('healthLevel').innerText = `등급: ${info.l}`;
+        document.getElementById('healthLevel').style.color = info.c;
+
+        // 5. 차트 업데이트
+        renderChart(items, key, name);
+    }
+
+    function renderChart(items, key, name) {
+        const labels = items.slice(0, 48).map(i => i.dataTime.substring(11, 16)).reverse();
+        const values = items.slice(0, 48).map(i => parseInt(i[key])).reverse();
+
+        if (mainChart) mainChart.destroy();
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        mainChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: `${name} 미세먼지 트렌드`,
+                    data: values,
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { border: { dash: [5, 5] }, grid: { color: '#e2e8f0' } }
+                }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
